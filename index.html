@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>クロームブック かなタイピング</title>
+    <style>
+        body { font-family: 'Open Sans', 'Hiragino Kaku Gothic ProN', sans-serif; background-color: #f1f3f4; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; height: 100vh; margin: 0; padding-top: 20px; }
+        #status-bar { font-size: 1.5rem; font-weight: bold; color: #1a73e8; margin-bottom: 10px; background: white; padding: 5px 20px; border-radius: 50px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        #level-select { margin-bottom: 20px; }
+        .lv-btn { font-size: 1.2rem; padding: 10px 20px; margin: 0 5px; cursor: pointer; border: none; border-radius: 20px; background: white; box-shadow: 0 4px 0 #dadce0; }
+        .lv-btn.active { background: #1a73e8; color: white; box-shadow: 0 4px 0 #174ea6; font-weight: bold; }
+        #main-box { background: white; padding: 20px 40px; border-radius: 30px; box-shadow: 0 10px 20px rgba(0,0,0,0.05); text-align: center; width: 80%; max-width: 600px; position: relative; border: 2px solid #e8eaed; }
+        #image-display { font-size: 8rem; height: 9rem; margin-bottom: 5px; }
+        #word-display { font-size: 5rem; font-weight: bold; letter-spacing: 10px; display: flex; justify-content: center; }
+        .char { color: #e8eaed; }
+        .char.current { color: #3c4043; border-bottom: 6px solid #fbbc04; animation: bounce 0.4s infinite alternate; }
+        .char.done { color: #bdc1c6; }
+        @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-10px); } }
+        #hint { font-size: 1.8rem; color: #d93025; font-weight: bold; margin-top: 15px; height: 2.5rem; }
+        #clear-message { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 255, 255, 0.95); border-radius: 30px; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }
+        #collection-box { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; min-height: 80px; padding: 15px; background: #fff; border: 2px dashed #dadce0; border-radius: 20px; margin-top:20px; width:90%; }
+        .treasure { font-size: 2.5rem; animation: pop 0.5s; }
+    </style>
+</head>
+<body>
+
+<div id="status-bar">あと <span id="remain-count">10</span> もん</div>
+
+<div id="level-select">
+    <button id="btn1" class="lv-btn active" onclick="setLevel(1, this)">Lv.1</button>
+    <button id="btn2" class="lv-btn" onclick="setLevel(2, this)">Lv.2</button>
+    <button id="btn3" class="lv-btn" onclick="setLevel(3, this)">Lv.3</button>
+</div>
+
+<div id="main-box">
+    <div id="clear-message">
+        <h2 style="color: #1a73e8; font-size: 3rem;">🎊 クリア！ 🎊</h2>
+        <button class="lv-btn active" onclick="closeClear()">OK！</button>
+    </div>
+    <div id="image-display"></div>
+    <div id="word-display"></div>
+    <div id="hint">さがしてね！</div>
+</div>
+
+<div id="collection-box"></div>
+
+<script>
+    // Chromebook（JIS配列かな入力）用マップ
+    const kanaMap = {
+        'q':'た', 'w':'て', 'e':'い', 'r':'す', 't':'か', 'y':'ん', 'u':'な', 'i':'に', 'o':'ら', 'p':'せ',
+        'a':'ち', 's':'と', 'd':'し', 'f':'は', 'g':'き', 'h':'く', 'j':'ま', 'k':'の', 'l':'り', ';':'れ', ':':'け',
+        'z':'つ', 'x':'さ', 'c':'そ', 'v':'ひ', 'b':'こ', 'n':'み', 'm':'も', ',':'ね', '.':'る', '/':'め',
+        '[':'゛', ']':'゜'  // Chromebookの多くはこの配置（Pの右隣が゛、その右が゜）
+    };
+
+    const dakunonBase = {
+        'が':'か', 'ぎ':'き', 'ぐ':'く', 'げ':'け', 'ご':'こ',
+        'ざ':'さ', 'じ':'し', 'ず':'す', 'ぜ':'せ', 'ぞ':'そ',
+        'だ':'た', 'ぢ':'ち', 'づ':'つ', 'で':'て', 'ど':'と',
+        'ば':'は', 'び':'ひ', 'ぶ':'ふ', 'べ':'へ', 'ぼ':'ほ',
+        'ぱ':'は', 'ぴ':'ひ', 'ぷ':'ふ', 'ぺ':'へ', 'ぽ':'ほ'
+    };
+
+    const questionsNormal = [
+        { word: "い", img: "🍓", lv: 1 }, { word: "あ", img: "🍎", lv: 1 }, { word: "う", img: "🐰", lv: 1 }, { word: "し", img: "🐄", lv: 1 }, { word: "め", img: "👀", lv: 1 },
+        { word: "ねこ", img: "🐱", lv: 2 }, { word: "いぬ", img: "🐶", lv: 2 }, { word: "とり", img: "🐦", lv: 2 }, { word: "くつ", img: "👟", lv: 2 }, { word: "はな", img: "🌸", lv: 2 },
+        { word: "みかん", img: "🍊", lv: 3 }, { word: "くるま", img: "🚗", lv: 3 }, { word: "すいか", img: "🍉", lv: 3 }, { word: "とまと", img: "🍅", lv: 3 }, { word: "さかな", img: "🐟", lv: 3 }
+    ];
+
+    const questionsDakunon = [
+        { word: "が", img: "💡", lv: 1 }, { word: "ば", img: "🍂", lv: 1 }, { word: "ぱ", img: "🖐️", lv: 1 }, { word: "ぞ", img: "🐘", lv: 1 },
+        { word: "かご", img: "🧺", lv: 2 }, { word: "ひげ", img: "🧔", lv: 2 }, { word: "かぜ", img: "🌬️", lv: 2 }, { word: "ぶた", img: "🐷", lv: 2 },
+        { word: "りんご", img: "🍎", lv: 3 }, { word: "ごりら", img: "🦍", lv: 3 }, { word: "ぱんだ", img: "🐼", lv: 3 }, { word: "めがね", img: "👓", lv: 3 }
+    ];
+
+    let currentLevel = 1;
+    let currentQuestion;
+    let charIndex = 0;
+    let solvedInLevel = 0;
+    let isWaitingDakunon = false;
+
+    function setLevel(lv, btn) {
+        currentLevel = lv;
+        solvedInLevel = 0;
+        document.querySelectorAll('.lv-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('collection-box').innerHTML = "";
+        updateCounter();
+        nextWord();
+    }
+
+    function updateCounter() {
+        document.getElementById('remain-count').innerText = 10 - solvedInLevel;
+    }
+
+    function nextWord() {
+        if (solvedInLevel >= 10) {
+            document.getElementById('clear-message').style.display = 'flex';
+            return;
+        }
+        let pool = (Math.random() < 0.2) ? questionsDakunon.filter(q => q.lv === currentLevel) : questionsNormal.filter(q => q.lv === currentLevel);
+        if (pool.length === 0) pool = questionsNormal.filter(q => q.lv === currentLevel);
+
+        currentQuestion = pool[Math.floor(Math.random() * pool.length)];
+        charIndex = 0;
+        isWaitingDakunon = false;
+        document.getElementById('hint').innerText = "文字をさがしてね！";
+        render();
+    }
+
+    function render() {
+        const wordArea = document.getElementById('word-display');
+        document.getElementById('image-display').innerText = currentQuestion.img;
+        wordArea.innerHTML = "";
+        currentQuestion.word.split("").forEach((c, i) => {
+            const span = document.createElement('span');
+            span.innerText = c;
+            span.className = 'char' + (i < charIndex ? ' done' : (i === charIndex ? ' current' : ''));
+            wordArea.appendChild(span);
+        });
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (!currentQuestion || solvedInLevel >= 10) return;
+        const inputKey = e.key; 
+        const inputChar = kanaMap[inputKey];
+        const targetWord = currentQuestion.word[charIndex];
+
+        if (dakunonBase[targetWord]) {
+            if (!isWaitingDakunon) {
+                if (inputChar === dakunonBase[targetWord]) {
+                    isWaitingDakunon = true;
+                    document.getElementById('hint').innerText = "つぎは「 ゛」か「 ゜」だよ！";
+                }
+            } else {
+                const mark = targetWord.match(/[ぱ-ぽ]/) ? '゜' : '゛';
+                if (inputChar === mark) {
+                    finishChar();
+                } else if (inputChar === '゛' || inputChar === '゜') {
+                    // 間違った方の記号を打った場合
+                } else {
+                    isWaitingDakunon = false;
+                }
+            }
+        } else {
+            if (inputChar === targetWord) finishChar();
+        }
+    });
+
+    function finishChar() {
+        charIndex++;
+        isWaitingDakunon = false;
+        render();
+        if (charIndex === currentQuestion.word.length) {
+            solvedInLevel++;
+            updateCounter();
+            const span = document.createElement('span');
+            span.className = 'treasure';
+            span.innerText = currentQuestion.img;
+            document.getElementById('collection-box').appendChild(span);
+            document.getElementById('hint').innerText = "✨ せいかい！ ✨";
+            setTimeout(nextWord, 800);
+        }
+    }
+
+    function closeClear() {
+        document.getElementById('clear-message').style.display = 'none';
+        solvedInLevel = 0;
+        updateCounter();
+        document.getElementById('collection-box').innerHTML = "";
+        nextWord();
+    }
+
+    nextWord();
+</script>
+</body>
+</html>
